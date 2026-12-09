@@ -285,11 +285,9 @@ async function openDetail(id) {
       <section><h4>Dishes</h4>
         <table class="mini"><thead><tr><th></th><th class="n">Vegan</th><th class="n">Vegetarian</th><th class="n">All</th></tr></thead>
         <tbody>${courses.map((c) => `<tr><th>${cap(c)}s</th><td class="n tnum">${p.counts[c].vegan}</td><td class="n tnum">${p.counts[c].vegetarian}</td><td class="n tnum">${p.counts[c].total}</td></tr>`).join("")}</tbody></table></section>
-      <section><h4>Eggs</h4>${(() => { const ed = p.dishes.filter((x) => (x.animal || []).includes("egg")), wf = p.egg_welfare || [];
-        return `<p class="small">${ed.length ? `${ed.length} dish${ed.length > 1 ? "es have" : " has"} egg in it, listed or likely (omelettes, mayo, custard, and often batter, breading, fresh pasta or cakes).` : "No dish looks like it has egg in it."}
-          ${wf.length ? "The menu says how its eggs are raised:" : "Nothing on the menu says how the eggs are raised (free-range, cage-free, pasture-raised…)."}</p>
-          ${wf.length ? `<ul class="egg">${wf.map((l) => `<li><b>${esc(l)}</b></li>`).join("")}</ul>` : ""}
-          ${ed.length ? `<ul class="egg">${ed.map((x) => `<li>${esc(title(x.name))}</li>`).join("")}</ul>` : ""}`; })()}</section>
+      <section><h4>Eggs</h4>${(() => { const n = p.dishes.filter((x) => (x.animal || []).includes("egg")).length, wf = p.egg_welfare || [];
+        return `<table class="facts"><tr><th>Egg dishes</th><td>${n}</td></tr>
+          <tr><th>Says how eggs are raised?</th><td>${wf.length ? `Yes: “${esc(wf[0].slice(0, 120))}”` : "Not on the menu"}</td></tr></table>`; })()}</section>
       <section><h4>About</h4><table class="facts">
         ${row("Ownership", esc(cap(r.ownership)), r.ownership_evidence)}${row("Scratch kitchen", esc(cap(r.scratch_kitchen)), r.scratch_evidence)}
         ${row("Menu changes often?", (r.menu_changes || []).length ? "Yes: " + esc((r.menu_changes || []).map((m) => ({ seasonal: "seasonal menu", daily_specials: "daily specials", dated_menu: "dated menu", rotating: "rotating menu", chef_tasting: "chef's tasting menu" }[m] || nice(m))).join(", ")) : "Unknown", "Only counted when the menu says so (seasonal dishes, specials, a date, a rotating menu).")}${row("Typical main", p.main_price_median ? "$" + p.main_price_median : "")}
