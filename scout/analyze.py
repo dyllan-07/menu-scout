@@ -4,6 +4,7 @@ counted, compared or ranked is computed afterwards in code (profile()), never by
 import base64
 import copy
 import json
+import threading
 import re
 import statistics
 
@@ -150,6 +151,14 @@ class Model:
         self.client = anthropic.Anthropic(api_key=api_key)
         self.model = model
         self.spent = 0.0
+        # Dec 9: runs read 6 restaurants at once on one Model, so "spent after - spent before" for one restaurant also
+        # counted the others' calls (Brooklyn's per-restaurant costs summed to several times the real bill).
+        # Each thread now keeps its own running cost.
+        self._local, self._lock = threading.local(), threading.Lock()
+
+    def thread_cost(self) -> float:
+        """Cost of the calls made by the current thread so far."""
+        return getattr(self._local, "cost", 0.0)
 
     def call(self, prompt: str, schema: dict, images=None, max_tokens=32000) -> tuple[dict, float]:
         content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(p).decode()}}
@@ -162,7 +171,9 @@ class Model:
         tin = (u.input_tokens or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0) + (getattr(u, "cache_read_input_tokens", 0) or 0)
         pin, pout = PRICES.get(self.model, PRICES[DEFAULT_MODEL])
         cost = (tin * pin + (u.output_tokens or 0) * pout) / 1e6
-        self.spent += cost
+        with self._lock:
+            self.spent += cost
+        self._local.cost = self.thread_cost() + cost
         if msg.stop_reason in ("refusal", "max_tokens"):
             raise RuntimeError(f"model stopped: {msg.stop_reason}")
         text = next((b.text for b in msg.content if b.type == "text"), "{}")

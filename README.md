@@ -30,9 +30,9 @@ python menu_scout.py                                     # opens http://127.0.0.
 ## What it costs
 
 - **Map data and place search:** free (Overture Maps and OpenStreetMap).
-- **Reading menus:** about 4–6¢ per usable menu with the default model (Claude Haiku), billed to your
-  Anthropic key. That includes the restaurants tried that turn out to have no menu online (about half a cent each).
-  50 menus is roughly $2–3. The app shows what you've spent so far in each area; press Stop at any time.
+- **Reading menus:** about 1–2¢ per usable menu with the default model (Claude Haiku), billed to your
+  Anthropic key. That includes the restaurants tried that turn out to have no menu online.
+  50 menus is roughly $0.50–1. The app shows what you've spent so far in each area; press Stop at any time.
 - **Writing an email:** a cent or two per draft.
 
 Get a key at [console.anthropic.com](https://console.anthropic.com/settings/keys). It's saved in

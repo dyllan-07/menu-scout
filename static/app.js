@@ -147,9 +147,10 @@ function stepRead() {
       <p class="small muted">Reading menus uses your own key. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. It's saved only on this computer.</p>`; };
   if (!S.st.has_key) keyBox();
   if ($("#chkey")) $("#chkey").onclick = keyBox;
-  const sync = (from) => { const n = Math.max(1, Math.min(left, +from.value || 1)); $("#n").value = n; if ($("#nr")) $("#nr").value = Math.min(n, +$("#nr").max); $("#est").textContent = `about $${(n * 0.04).toFixed(2)}–${(n * 0.06).toFixed(2)}`; };
-  /* Cost range (Dec 9, from real runs): Brooklyn cost $3.24 for 64 usable menus = 5¢ each, counting the ~3 in 4 restaurants
-     tried that had no usable menu (~0.5¢ each); a menu read costs 1–8¢, 3.6¢ on average. Was 0.7–1.5¢, far too low. */
+  const sync = (from) => { const n = Math.max(1, Math.min(left, +from.value || 1)); $("#n").value = n; if ($("#nr")) $("#nr").value = Math.min(n, +$("#nr").max); $("#est").textContent = `about $${(n * 0.01).toFixed(2)}–${(n * 0.02).toFixed(2)}`; };
+  /* Cost range (Dec 9, measured): re-reading 10 Brooklyn menus at the default effort cost $0.092 in all (0.9¢ each); restaurants
+     tried with no usable menu add a little. The 4–6¢ figure briefly shown on Dec 9 came from per-restaurant costs that
+     counted other restaurants' calls too (fixed in analyze.Model.thread_cost). */
   $("#n").oninput = () => sync($("#n")); if ($("#nr")) $("#nr").oninput = () => sync($("#nr")); sync($("#n"));
   $("#go").onclick = async () => {
     const n = +$("#n").value, key = $("#key")?.value.trim();

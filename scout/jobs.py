@@ -151,7 +151,7 @@ def _scan(job, area, cands, model, cost_cap, target):
 
 
 def scan_one(p, area, area_label, model, targets):
-    before = model.spent
+    before = model.thread_cost()  # this restaurant's own calls only (other threads share the model)
     site = web.read_site(p["website"], pick_links=lambda links: model.pick_links(p["name"], links), ocr=model.ocr)
     contacts = contact.find_contacts(site["home_url"], site["home_html"], area["country_code"]) if site["home_url"] else {}
     raw, prof, status = None, None, "no_menu"
@@ -169,4 +169,4 @@ def scan_one(p, area, area_label, model, targets):
                    profile, model, cost_usd, scanned_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (p["id"], area["id"], status, site["error"], json.dumps(site["menu_urls"]), site["menu_text"], site["homepage"],
                  json.dumps({k: v for k, v in contacts.items() if k != "about_text"}), json.dumps(raw) if raw else None,
-                 json.dumps(prof) if prof else None, model.model, round(model.spent - before, 5), store.now()))
+                 json.dumps(prof) if prof else None, model.model, round(model.thread_cost() - before, 5), store.now()))
