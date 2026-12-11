@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS scans (place_id TEXT, area_id INTEGER, status TEXT, e
   homepage TEXT, contacts TEXT, raw TEXT, profile TEXT, model TEXT, cost_usd REAL, scanned_at TEXT, PRIMARY KEY (place_id, area_id));
 CREATE TABLE IF NOT EXISTS notes (place_id TEXT, area_id INTEGER, starred INTEGER DEFAULT 0, stage TEXT, note TEXT,
   updated_at TEXT, PRIMARY KEY (place_id, area_id));
+CREATE TABLE IF NOT EXISTS sent (id INTEGER PRIMARY KEY AUTOINCREMENT, place_id TEXT, area_id INTEGER, from_email TEXT,
+  to_email TEXT, subject TEXT, body TEXT, message_id TEXT, sent_at TEXT);
 """
 
 
@@ -38,6 +40,10 @@ def connect():
     cols = {r[1] for r in con.execute("PRAGMA table_info(areas)")}
     if "shape" not in cols:
         con.execute("ALTER TABLE areas ADD COLUMN shape TEXT")
+    if "contacted_at" not in {r[1] for r in con.execute("PRAGMA table_info(notes)")}:  # marked as contacted by the user, or sent from the app
+        con.execute("ALTER TABLE notes ADD COLUMN contacted_at TEXT")
+    if "removed" not in {r[1] for r in con.execute("PRAGMA table_info(notes)")}:  # deleted from the table by the user
+        con.execute("ALTER TABLE notes ADD COLUMN removed INTEGER DEFAULT 0")
     return con
 
 

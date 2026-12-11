@@ -1,6 +1,6 @@
 """Write an email draft to one restaurant (Dec 9, owner). The user's instructions (editable, default a plant-based ask)
 plus what was read from the restaurant's website go to the model; the draft comes back to the page to edit and copy.
-Menu Scout never sends anything: the user copies the draft or opens it in their own mail app."""
+Nothing is sent from here: the user copies it, opens it in Gmail, or (only if they connected Gmail) presses Send: see mail.py."""
 import json
 
 DEFAULT_PROMPT = """Write a short, friendly email from me, someone who lives nearby, asking this restaurant to add a couple of plant-based (vegan) dishes.

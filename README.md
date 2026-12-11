@@ -2,13 +2,16 @@
 
 Find restaurants worth building a relationship with, from their menus.
 
+**[Watch the demo video](https://www.youtube.com/watch?v=V0nCb2kwiwQ)** (under 2 minutes).
+
 Three steps: **① pick an area** (its food places come from free map data), **② choose how many menus to read**
 (with your own Anthropic API key), **③ see the data**: a table of every restaurant read, with vegan, vegetarian and
 total dishes per course, independent or chain, scratch kitchen, and contact details. Click a restaurant for its full menu, or download everything as a CSV.
 
 It runs on your own computer. Nothing is sent anywhere except the requests it needs to make: restaurant
 websites, the free map data, the place search (OpenStreetMap; if you use "Use my current location", your
-location goes there too, to find the area you're in), and your own model calls.
+location goes there too, to find the area you're in), your own model calls, and, only if you connect
+your Gmail, the emails you press Send on.
 
 ## Start
 
@@ -52,7 +55,11 @@ Get a key at [console.anthropic.com](https://console.anthropic.com/settings/keys
    ingredient swaps would make vegan. It only records what is written; "not found" is always allowed.
 4. **Emails:** in a restaurant's panel, "Write an email" sends your instructions (a plant-based ask to start
    with; edit them as you like) and what was read about that restaurant to the model, and shows a draft to edit,
-   copy or open in your own email app. Menu Scout never sends anything itself.
+   copy or open in Gmail or your own email app.
+   **Optional:** connect your Gmail with a Google app password to get a Send button. It sends one email at a time,
+   only when you press it, and only to an address found on that restaurant's website. It warns you before
+   emailing the same place twice. The password is kept in your computer's password store (Keychain on a Mac),
+   not in a file. If you don't connect Gmail, Menu Scout can't send anything.
 5. **Numbers:** counts, shares, gaps against your target, prices and distances are computed in code, not by
    the model.
 

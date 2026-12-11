@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 import anthropic
 
-from . import analyze, draft, jobs, places, store
+from . import analyze, draft, example, jobs, mail, places, store
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -36,6 +36,7 @@ def row(p, s, n):
         "same_name_count": p["same_name_count"], "veg_nearby": p["veg_nearby"], "veg_place": bool(p["veg_place"]),
         "status": s.get("status") or ("no_website" if not p["website"] else "not_scanned"), "error": s.get("error"),
         "starred": bool(n.get("starred")), "stage": n.get("stage") or "", "note": n.get("note") or "",
+        "contacted_at": n.get("contacted_at"),
     }
     if prof:
         out.update({
@@ -68,7 +69,9 @@ def area_rows(aid):
     ps = store.query("SELECT * FROM places WHERE area_id=?", (aid,))
     ss = {s["place_id"]: s for s in store.query("SELECT place_id, status, error, profile, contacts FROM scans WHERE area_id=?", (aid,))}
     ns = {n["place_id"]: n for n in store.query("SELECT * FROM notes WHERE area_id=?", (aid,))}
-    return [row(p, ss.get(p["id"], {}), ns.get(p["id"], {})) for p in ps]
+    em = {x["place_id"]: x["at"] for x in store.query("SELECT place_id, max(sent_at) AS at FROM sent WHERE area_id=? GROUP BY place_id", (aid,))}
+    return [{**row(p, ss.get(p["id"], {}), ns.get(p["id"], {})), "emailed_at": em.get(p["id"])} for p in ps
+            if not ns.get(p["id"], {}).get("removed")]
 
 
 def detail(aid, pid):
@@ -80,6 +83,7 @@ def detail(aid, pid):
     out = row(p[0], s, n)
     out.update({"profile": j(s.get("profile")), "contacts": j(s.get("contacts")), "menu_urls": j(s.get("menu_urls")) or [],
                 "phone": p[0]["phone"], "scanned_at": s.get("scanned_at"), "cost_usd": s.get("cost_usd")})
+    out["emailed_at"] = store.query("SELECT max(sent_at) AS at FROM sent WHERE area_id=? AND place_id=?", (aid, pid))[0]["at"]
     lat, lon = p[0]["lat"], p[0]["lon"]
     veg = store.query("SELECT name, category, lat, lon, website FROM places WHERE area_id=? AND veg_place=1 AND id != ? "
                       "AND abs(lat-?) < 0.01 AND abs(lon-?) < 0.015", (aid, pid, lat, lon))
@@ -90,16 +94,18 @@ def detail(aid, pid):
 
 def state():
     s = store.settings()
-    areas = store.query("SELECT a.*, (SELECT count(*) FROM scans WHERE area_id=a.id AND status='done') AS n_menus, "
+    areas = store.query("SELECT a.*, (SELECT count(*) FROM scans s WHERE area_id=a.id AND status='done' AND NOT EXISTS "
+                        "(SELECT 1 FROM notes n WHERE n.area_id=s.area_id AND n.place_id=s.place_id AND n.removed=1)) AS n_menus, "
                         "(SELECT count(*) FROM scans WHERE area_id=a.id) AS n_scanned, "
                         "(SELECT count(*) FROM places WHERE area_id=a.id AND website IS NOT NULL) AS n_websites, "
-                        "(SELECT coalesce(sum(cost_usd),0) FROM scans WHERE area_id=a.id) AS spent FROM areas a ORDER BY id DESC")
+                        "(SELECT coalesce(sum(cost_usd),0) FROM scans WHERE area_id=a.id) AS spent FROM areas a ORDER BY (key = ?) , id DESC", (example.KEY,))
     for a in areas:
         a["bbox"] = j(a["bbox"])
         a.pop("shape", None)
+        a["example"] = a["key"] == example.KEY
     return {"has_key": bool(s.get("api_key")), "key_hint": ("…" + s["api_key"][-4:]) if s.get("api_key") else "",
             "model": s.get("model") or analyze.DEFAULT_MODEL, "models": list(analyze.PRICES),
-            "targets": s.get("targets") or jobs.DEFAULT_TARGETS, "areas": areas,
+            "targets": s.get("targets") or jobs.DEFAULT_TARGETS, "areas": areas, "gmail": mail.account(),
             "email_prompt": s.get("email_prompt") or draft.DEFAULT_PROMPT, "email_prompt_default": draft.DEFAULT_PROMPT,
             "jobs": [{k: v for k, v in jb.items() if k != "stop"} for jb in jobs.JOBS.values() if jb["state"] == "running"]}
 
@@ -108,7 +114,7 @@ def export_csv(aid):
     rows = [r for r in area_rows(aid) if r["status"] == "done" or r["starred"]]
     cols = ["name", "cuisine", "ownership", "scratch", "address", "website", "vegan_core", "veg_core", "n_core", "vegan_share",
             "n_vegan_swaps", "best_swap", "n_egg_lines", "egg_welfare", "veg_nearby", "has_email", "has_form", "has_instagram",
-            "main_price", "starred", "stage", "note"]
+            "main_price", "starred", "stage", "note", "contacted_at", "emailed_at"]
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
     w.writeheader()
@@ -129,11 +135,20 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def local(self):
+        """Only this app's own page may use the API: refuses other websites (Origin) and DNS tricks (Host)."""
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host") in hosts and (not origin or origin in {"http://" + h for h in hosts})
+
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
 
     def do_GET(self):
+        if not self.local():
+            return self.send(403, {"error": "not allowed"})
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         path = u.path
@@ -166,6 +181,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(500, {"error": str(e)[:300]})
 
     def do_POST(self):
+        if not self.local():
+            return self.send(403, {"error": "not allowed"})
         path = urlparse(self.path).path
         try:
             b = self.body()
@@ -207,7 +224,7 @@ class H(BaseHTTPRequestHandler):
             if m := re.fullmatch(r"/api/areas/(\d+)/restaurants/(\w+)/email", path):
                 s = store.settings()
                 if not s.get("api_key"):
-                    raise ValueError("Add your Anthropic API key first (step 2).")
+                    raise ValueError("Writing an email needs your own Anthropic API key. Pick an area, then add your key in step 2.")
                 d = detail(int(m[1]), m[2])
                 if not d or not d.get("profile"):
                     raise ValueError("This restaurant's menu hasn't been read, so there's nothing to write from.")
@@ -218,13 +235,33 @@ class H(BaseHTTPRequestHandler):
                 out, cost = draft.write(model, d, prompt)
                 # counted in the area's spend, like the menu read
                 store.write("UPDATE scans SET cost_usd = coalesce(cost_usd, 0) + ? WHERE area_id=? AND place_id=?", (round(cost, 5), int(m[1]), m[2]))
-                return self.send(200, {**out, "cost": round(cost, 4), "to": ((d.get("contacts") or {}).get("emails") or [None])[0]})
+                name = (mail.account() or {}).get("name")
+                if name:
+                    out["body"] = re.sub(r"\[your name\]", lambda _: name, out["body"], flags=re.I)
+                return self.send(200, {**out, "cost": round(cost, 4), "to": None if example.is_example(int(m[1])) else ((d.get("contacts") or {}).get("emails") or [None])[0]})
+            if m := re.fullmatch(r"/api/areas/(\d+)/restaurants/(\w+)/send", path):
+                d = detail(int(m[1]), m[2])
+                if not d:
+                    return self.send(404, {"error": "not found"})
+                if example.is_example(int(m[1])):
+                    raise ValueError("This restaurant came preloaded, so it can't be emailed from here. Pick an area of your own first.")
+                return self.send(200, mail.send(int(m[1]), m[2], (d.get("contacts") or {}).get("emails") or [], b.get("to") or "",
+                                                b.get("subject") or "", b.get("body") or "", b.get("again") is True))
+            if path == "/api/gmail/connect":
+                mail.connect(b.get("email") or "", b.get("name") or "", b.get("password") or "")
+                return self.send(200, {"gmail": mail.account()})
+            if path == "/api/gmail/disconnect":
+                mail.disconnect()
+                return self.send(200, {"gmail": None})
             if m := re.fullmatch(r"/api/areas/(\d+)/notes/(\w+)", path):
                 cur = (store.query("SELECT * FROM notes WHERE area_id=? AND place_id=?", (int(m[1]), m[2])) or [{}])[0]
-                vals = {k: b.get(k, cur.get(k)) for k in ("starred", "stage", "note")}
-                store.write("INSERT OR REPLACE INTO notes (place_id, area_id, starred, stage, note, updated_at) VALUES (?,?,?,?,?,?)",
-                            (m[2], int(m[1]), int(bool(vals["starred"])), vals["stage"] or "", vals["note"] or "", store.now()))
-                return self.send(200, {"ok": True})
+                vals = {k: b.get(k, cur.get(k)) for k in ("starred", "stage", "note", "removed")}
+                at = cur.get("contacted_at")
+                if "contacted" in b:
+                    at = (at or store.now()) if b["contacted"] else None
+                store.write("INSERT OR REPLACE INTO notes (place_id, area_id, starred, stage, note, removed, contacted_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                            (m[2], int(m[1]), int(bool(vals["starred"])), vals["stage"] or "", vals["note"] or "", int(bool(vals["removed"])), at, store.now()))
+                return self.send(200, {"ok": True, "contacted_at": at})
             return self.send(404, {"error": "not found"})
         except ValueError as e:
             return self.send(400, {"error": str(e)})
@@ -233,6 +270,7 @@ class H(BaseHTTPRequestHandler):
 
 
 def run(port=8765, open_browser=True):
+    example.seed()
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     url = f"http://127.0.0.1:{port}/"
     print(f"Menu Scout is running at {url}  (Ctrl+C to stop)")
